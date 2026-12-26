@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\E2EAnalytics.Domain\E2EAnalytics.Domain.csproj" />
+    <ProjectReference Include="..\..\src\E2EAnalytics.Persistence\E2EAnalytics.Persistence.csproj" />
+    <ProjectReference Include="..\..\src\E2EAnalytics.Api\E2EAnalytics.Api.csproj" />
+    <ProjectReference Include="..\..\src\E2EAnalytics.Collector\E2EAnalytics.Collector.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

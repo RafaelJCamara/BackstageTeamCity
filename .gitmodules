@@ -1,0 +1,3 @@
+[submodule "teamcity-e2e-demo"]
+	path = teamcity-e2e-demo
+	url = https://github.com/RafaelJCamara/teamcity-e2e-demo.git

@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/E2EAnalytics.Api/E2EAnalytics.Api.csproj" />
+    <Project Path="src/E2EAnalytics.Collector/E2EAnalytics.Collector.csproj" />
+    <Project Path="src/E2EAnalytics.Domain/E2EAnalytics.Domain.csproj" />
+    <Project Path="src/E2EAnalytics.Persistence/E2EAnalytics.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/E2EAnalytics.Tests/E2EAnalytics.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,133 @@
+services:
+  teamcity:
+    image: jetbrains/teamcity-server:${TEAMCITY_VERSION:-2026.3}
+    container_name: backstage-teamcity-server
+    ports: ["8111:8111"]
+    volumes:
+      - teamcity-server-data:/data/teamcity_server/datadir
+      - teamcity-server-logs:/opt/teamcity/logs
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8111'"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    restart: unless-stopped
+
+  teamcity-agent:
+    build:
+      context: ./teamcity/agent
+      args:
+        TEAMCITY_VERSION: ${TEAMCITY_VERSION:-2026.3}
+    image: backstage-teamcity-dotnet-agent:${TEAMCITY_VERSION:-2026.3}
+    container_name: backstage-teamcity-dotnet-agent
+    depends_on:
+      teamcity: { condition: service_healthy }
+    environment:
+      SERVER_URL: http://teamcity:8111
+      AGENT_NAME: backstage-dotnet-e2e
+    volumes:
+      - teamcity-agent-conf:/data/teamcity_agent/conf
+      - ./teamcity/e2e-sample:/workspace/e2e-sample:ro
+      - ./teamcity-e2e-demo:/workspace/e2e-demo:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /data/teamcity_agent/conf/buildAgent.properties"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-CU17-ubuntu-22.04
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?Add SQL_SA_PASSWORD to .env}
+    ports: ["1433:1433"]
+    volumes: ["analytics-sql-data-validated:/var/opt/mssql"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' -b"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 45s
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-backstage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Add POSTGRES_PASSWORD to .env}
+      POSTGRES_DB: backstage
+    ports: ["5432:5432"]
+    volumes: ["backstage-pg-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d backstage"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  e2e-analytics-api:
+    build:
+      context: .
+      dockerfile: src/E2EAnalytics.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Analytics: "Server=sqlserver,1433;Database=E2EAnalytics;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"
+    ports: ["8080:8080"]
+    depends_on:
+      sqlserver: { condition: service_healthy }
+      collector: { condition: service_started }
+    restart: unless-stopped
+
+  collector:
+    build:
+      context: .
+      dockerfile: src/E2EAnalytics.Collector/Dockerfile
+    environment:
+      ConnectionStrings__Analytics: "Server=sqlserver,1433;Database=E2EAnalytics;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"
+      TeamCity__BaseUrl: ${TEAMCITY_BASE_URL:-http://teamcity:8111}
+      TeamCity__PollingIntervalSeconds: ${TEAMCITY_POLLING_INTERVAL_SECONDS:-300}
+      TeamCity__BuildConfigurationIds__0: ${TEAMCITY_BUILD_CONFIGURATION_ID:-E2E_Demo_Automated_Tests}
+      TEAMCITY_TOKEN: ${TEAMCITY_TOKEN:?Add a TeamCity access token to .env}
+    depends_on:
+      sqlserver: { condition: service_healthy }
+      teamcity: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "grep -a -q 'E2EAnalytics.Collector.dll' /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  backstage:
+    build:
+      context: .
+      dockerfile: backstage/Dockerfile
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-backstage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      E2E_ANALYTICS_API_URL: http://e2e-analytics-api:8080
+    ports: ["7007:7007"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      e2e-analytics-api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7007').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    restart: unless-stopped
+
+volumes:
+  teamcity-server-data:
+  teamcity-server-logs:
+  teamcity-agent-conf:
+  analytics-sql-data-validated:
+  backstage-pg-data:
