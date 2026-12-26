@@ -9,7 +9,8 @@ type Pipeline = { configurationId: string; totalBuilds: number; failedTestCount:
 type Build = { buildConfigurationId: string; buildNumber: string; buildStatus: string; finishedAt: string; buildUrl?: string; totalTests: number; passedTests: number; failedTests: number; ignoredTests: number };
 type Point = { timestamp: string; passedTests: number; failedTests: number; ignoredTests: number };
 type Failure = { testName: string; status: string; failureCount: number; durationMs?: number; buildNumber: string; configurationId: string; buildUrl?: string };
-type Dashboard = { summary: Summary; pipelines: Pipeline[]; builds: Build[]; timeseries: Point[]; failures: Failure[] };
+type Test = { testName: string; configurationId: string; executionCount: number; failureCount: number; status: string; durationMs?: number; lastSeen: string; buildNumber: string; buildUrl?: string };
+type Dashboard = { summary: Summary; pipelines: Pipeline[]; builds: Build[]; timeseries: Point[]; failures: Failure[]; tests: Test[] };
 
 async function getJson<T>(fetch: typeof window.fetch, path: string): Promise<T> {
   const response = await fetch(path);
@@ -46,8 +47,9 @@ export function TeamCityStatsPage() {
       getJson<Build[]>(fetchApi.fetch.bind(fetchApi), '/api/e2e-analytics/builds?hours=168&limit=50'),
       getJson<Point[]>(fetchApi.fetch.bind(fetchApi), '/api/e2e-analytics/timeseries?hours=168'),
       getJson<Failure[]>(fetchApi.fetch.bind(fetchApi), '/api/e2e-analytics/failures?hours=168&limit=100'),
-    ]).then(([summary, pipelines, builds, timeseries, failures]) => {
-      if (active) setData({ summary, pipelines, builds, timeseries, failures });
+      getJson<Test[]>(fetchApi.fetch.bind(fetchApi), '/api/e2e-analytics/tests?hours=720&limit=1000'),
+    ]).then(([summary, pipelines, builds, timeseries, failures, tests]) => {
+      if (active) setData({ summary, pipelines, builds, timeseries, failures, tests });
     }).catch(e => { if (active) setError(e instanceof Error ? e.message : 'Analytics request failed'); });
     return () => { active = false; };
   }, [fetchApi]);
@@ -62,6 +64,15 @@ export function TeamCityStatsPage() {
     { title: 'Build configuration', field: 'configurationId' as const }, { title: 'Builds', field: 'totalBuilds' as const },
     { title: 'Test pass rate', render: (r: Pipeline) => `${r.testPassRate}%` }, { title: 'Failed tests', field: 'failedTestCount' as const },
     { title: 'Latest build', render: (r: Pipeline) => r.latestBuild?.buildUrl ? <a href={r.latestBuild.buildUrl} target="_blank" rel="noreferrer">#{r.latestBuild.buildNumber} · {r.latestBuild.buildStatus}</a> : r.latestBuild ? `#${r.latestBuild.buildNumber} · ${r.latestBuild.buildStatus}` : '—' },
+  ];
+  const testColumns = [
+    { title: 'Test', field: 'testName' as const },
+    { title: 'Pipeline', field: 'configurationId' as const },
+    { title: 'Latest result', field: 'status' as const },
+    { title: 'Last seen', render: (r: Test) => new Date(r.lastSeen).toLocaleString() },
+    { title: 'Runs', field: 'executionCount' as const },
+    { title: 'Failures', field: 'failureCount' as const },
+    { title: 'Latest build', render: (r: Test) => r.buildUrl ? <a href={r.buildUrl} target="_blank" rel="noreferrer">#{r.buildNumber}</a> : r.buildNumber },
   ];
   const failureColumns = [
     { title: 'Test', field: 'testName' as const }, { title: 'Pipeline', field: 'configurationId' as const }, { title: 'Failures', field: 'failureCount' as const },
@@ -89,6 +100,9 @@ export function TeamCityStatsPage() {
         </InfoCard>
         <InfoCard title="Pipeline overview"><Table options={{ paging: false, search: false }} columns={pipelineColumns} data={data.pipelines} /></InfoCard>
         <InfoCard title="Recent builds · last seven days"><Table options={{ paging: true, pageSize: 10, search: false }} columns={buildColumns} data={data.builds} /></InfoCard>
+        <InfoCard title="E2E tests - last 30 days" subheader="Search by test name or pipeline. Tests no longer seen in recent builds remain visible with their last-seen time.">
+          <Table options={{ paging: true, pageSize: 20, search: true }} columns={testColumns} data={data.tests} />
+        </InfoCard>
         <InfoCard title="Failed test executions · last seven days"><Table options={{ paging: true, pageSize: 10, search: false }} columns={failureColumns} data={data.failures} /></InfoCard>
       </>}
     </Content>

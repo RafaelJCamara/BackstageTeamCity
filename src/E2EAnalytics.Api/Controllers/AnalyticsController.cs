@@ -63,6 +63,49 @@ public sealed class AnalyticsController(AnalyticsDbContext db) : ControllerBase
         return Ok(items.Select(x => new { x.testName, x.configurationId, x.failureCount, x.latest!.Status, x.latest.DurationMs, x.latest.buildNumber, x.latest.buildUrl }));
     }
 
+    [HttpGet("tests")]
+    public async Task<IActionResult> Tests([FromQuery] int hours = 720, [FromQuery] int limit = 1000, CancellationToken ct = default)
+    {
+        var since = Since(hours);
+        var rows = await db.TestExecutions.AsNoTracking()
+            .Where(x => x.Build!.FinishedAt >= since)
+            .Select(x => new
+            {
+                x.TestName,
+                configurationId = x.Build!.BuildConfigurationId,
+                x.Status,
+                x.DurationMs,
+                lastSeen = x.Build.FinishedAt,
+                buildNumber = x.Build.BuildNumber,
+                buildUrl = x.Build.BuildUrl
+            })
+            .ToListAsync(ct);
+
+        var items = rows.GroupBy(x => new { x.TestName, x.configurationId })
+            .Select(g =>
+            {
+                var latest = g.OrderByDescending(x => x.lastSeen).First();
+                return new
+                {
+                    testName = g.Key.TestName,
+                    configurationId = g.Key.configurationId,
+                    executionCount = g.Count(),
+                    failureCount = g.Count(x => x.Status == "FAILURE"),
+                    latest.Status,
+                    latest.DurationMs,
+                    latest.lastSeen,
+                    latest.buildNumber,
+                    latest.buildUrl
+                };
+            })
+            .OrderByDescending(x => x.lastSeen)
+            .ThenBy(x => x.testName)
+            .Take(Math.Clamp(limit, 1, 5000))
+            .ToList();
+
+        return Ok(items);
+    }
+
     [HttpGet("builds")]
     public async Task<IActionResult> Builds([FromQuery] int hours = 168, [FromQuery] int limit = 100, CancellationToken ct = default)
     {

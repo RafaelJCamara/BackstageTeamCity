@@ -1,7 +1,7 @@
 import { coreServices, createBackendPlugin } from '@backstage/backend-plugin-api';
 import { Router } from 'express';
 
-const paths = ['summary', 'pipelines', 'timeseries', 'failures', 'builds'] as const;
+const paths = ['summary', 'pipelines', 'timeseries', 'failures', 'tests', 'builds'] as const;
 
 export const e2eAnalyticsPlugin = createBackendPlugin({
   pluginId: 'e2e-analytics',
